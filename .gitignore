@@ -1,0 +1,8 @@
+# 認証情報や個人データ
+.env
+.env.*
+!.env.example
+browser.json
+.spotify_token.json
+.venv/
+__pycache__/

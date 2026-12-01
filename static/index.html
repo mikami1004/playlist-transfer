@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プレイリスト転送</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f4f1;
+  --surface: #ffffff;
+  --ink: #1c2321;
+  --muted: #66706b;
+  --line: #d9ddd8;
+  --pine: #1f6b57;
+  --pine-dark: #17523f;
+  --ok-bg: #e2f0ea;
+  --warn: #8a5600;
+  --warn-bg: #fbf0d9;
+  --bad: #a63b34;
+  --bad-bg: #f8e3e0;
+  --font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", "Meiryo", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+h1, h2, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px clamp(16px, 4vw, 40px);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand h1 { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
+.brand p { color: var(--muted); font-size: 13px; }
+.conns { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.conn { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.on { background: var(--pine); }
+.dot.off { background: var(--bad); }
+
+.notice {
+  margin: 16px clamp(16px, 4vw, 40px) 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--bad-bg);
+  color: var(--bad);
+  font-size: 14px;
+}
+.notice.info { background: var(--warn-bg); color: var(--warn); }
+
+.layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px clamp(16px, 4vw, 40px) 120px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+@media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+
+.side h2, .review-head h2 { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 52vh; overflow: auto; }
+.pl {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pl:hover:not(:disabled) { background: var(--surface); border-color: var(--line); }
+.pl[aria-current="true"] { background: var(--surface); border-color: var(--pine); }
+.pl:disabled { cursor: not-allowed; opacity: 0.55; }
+.pl .cover { width: 40px; height: 40px; border-radius: 4px; background: var(--line); object-fit: cover; }
+.pl .name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl .meta { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.import { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.import summary { cursor: pointer; font-weight: 600; }
+.import .hint { font-size: 12.5px; color: var(--muted); margin: 8px 0; }
+.import textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  resize: vertical;
+}
+.import .tools { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; flex-wrap: wrap; }
+.import input[type=file] { font-size: 12.5px; max-width: 150px; }
+
+.btn {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  font-size: 14px;
+}
+.btn:hover:not(:disabled) { border-color: var(--ink); }
+.btn.primary { background: var(--pine); border-color: var(--pine); color: #fff; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--pine-dark); border-color: var(--pine-dark); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.small { padding: 3px 10px; font-size: 12.5px; }
+
+.empty {
+  padding: 56px 24px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; }
+
+.review-head .tools { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 10px 0; font-size: 14px; }
+#summary { color: var(--muted); font-size: 14px; }
+.bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin: 10px 0 14px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--pine); transition: width 0.2s; }
+.bar.done { visibility: hidden; }
+
+.cols, .row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.25fr) 88px;
+  gap: 12px;
+  align-items: center;
+}
+.cols { padding: 0 12px 6px; font-size: 12.5px; color: var(--muted); }
+.rows { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.row { padding: 10px 12px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .src .t, .row .dst .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .src .a { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13.5px;
+}
+.row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--pine); }
+.row .muted { color: var(--muted); font-size: 13.5px; }
+.row .err-text { color: var(--bad); font-size: 13px; }
+.badge { justify-self: end; padding: 2px 10px; border-radius: 99px; font-size: 12.5px; white-space: nowrap; background: var(--line); }
+.row.ok .badge { background: var(--ok-bg); color: var(--pine-dark); }
+.row.check .badge { background: var(--warn-bg); color: var(--warn); }
+.row.none .badge, .row.error .badge { background: var(--bad-bg); color: var(--bad); }
+.only-review .row.ok:not(.manual) { display: none; }
+
+@media (max-width: 700px) {
+  .cols { display: none; }
+  .row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .row .dst { grid-column: 2 / 4; grid-row: 2; }
+}
+
+.actionbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px clamp(16px, 4vw, 40px);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.actionbar[hidden] { display: none; }
+.actionbar input[type=text] { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.actionbar select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+#result { flex-basis: 100%; font-size: 14px; }
+#result a { color: var(--pine-dark); font-weight: 600; }
+#result .fail { color: var(--bad); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <h1>プレイリスト転送</h1>
+    <p>Spotify から YouTube Music へ</p>
+  </div>
+  <div class="conns" id="conns" aria-live="polite"></div>
+</header>
+
+<div id="notice" class="notice" role="alert" hidden></div>
+
+<main class="layout">
+  <aside class="side">
+    <h2>Spotifyのプレイリスト</h2>
+    <ul class="pl-list" id="pl-list"></ul>
+
+    <details class="import">
+      <summary>曲を貼り付けて取り込む</summary>
+      <p class="hint">他人のプレイリストはSpotifyの仕様で読み込めません。1行に「曲名 - アーティスト」と書いて貼り付けるか、Exportifyなどで書き出したCSVを選んでください。</p>
+      <textarea id="paste" rows="6" placeholder="曲名 - アーティスト"></textarea>
+      <div class="tools">
+        <input type="file" id="csv" accept=".csv,text/csv" aria-label="CSVファイル">
+        <button class="btn" id="import-btn" type="button">取り込む</button>
+      </div>
+    </details>
+  </aside>
+
+  <section class="review" id="review">
+    <div class="empty" id="empty">
+      <strong>左からプレイリストを選んでください</strong>
+      選ぶとYouTube Musicで1曲ずつ探し、同じ曲かどうかを確かめます。作成する前に結果を見直せます。
+    </div>
+
+    <div id="loaded" hidden>
+      <div class="review-head">
+        <h2 id="rv-title"></h2>
+        <p id="summary" aria-live="polite"></p>
+        <div class="tools">
+          <label><input type="checkbox" id="only-review"> 要確認と見つからない曲だけ表示</label>
+          <button class="btn small" id="retry-btn" type="button" hidden>エラーの曲を再照合</button>
+        </div>
+        <div class="bar" id="bar"><i></i></div>
+      </div>
+      <div class="cols"><span></span><span>Spotify</span><span>YouTube Musicの候補</span><span></span></div>
+      <div class="rows" id="rows"></div>
+    </div>
+  </section>
+</main>
+
+<div class="actionbar" id="actionbar" hidden>
+  <input type="text" id="pl-name" aria-label="作成するプレイリスト名" placeholder="プレイリスト名">
+  <select id="privacy" aria-label="公開設定">
+    <option value="PRIVATE">非公開</option>
+    <option value="UNLISTED">限定公開</option>
+    <option value="PUBLIC">公開</option>
+  </select>
+  <button class="btn primary" id="create-btn" type="button">YouTube Musicに作成</button>
+  <div id="result" aria-live="polite"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (sec) => (sec > 0 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : "-");
+
+const state = { status: null, playlists: [], source: "", tracks: [], runId: 0, matching: false };
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try {
+      const j = await r.json();
+      msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch (_) {}
+    const e = new Error(msg);
+    e.status = r.status;
+    throw e;
+  }
+  return r.json();
+}
+
+function showNotice(text, info = false) {
+  const n = $("#notice");
+  n.textContent = text || "";
+  n.hidden = !text;
+  n.classList.toggle("info", info);
+}
+
+/* ---------- 接続状態 ---------- */
+function renderConn() {
+  const s = state.status;
+  let sp;
+  if (!s.spotify_configured) {
+    sp = `<span class="dot off"></span>Spotify: .env に SPOTIFY_CLIENT_ID を設定してください`;
+  } else if (s.spotify) {
+    sp = `<span class="dot on"></span>Spotify 接続済み <button class="btn small" id="logout" type="button">切断</button>`;
+  } else {
+    sp = `<span class="dot"></span>Spotify 未接続 <a class="btn small primary" href="/login">Spotifyに接続</a>`;
+  }
+  const yt = s.ytmusic
+    ? `<span class="dot on"></span>YouTube Music 認証ファイルあり`
+    : `<span class="dot off"></span>YouTube Music: ${esc(s.ytmusic_file)} がありません`;
+  $("#conns").innerHTML = `<div class="conn">${sp}</div><div class="conn">${yt}</div>`;
+  const lo = $("#logout");
+  if (lo) lo.onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
+}
+
+/* ---------- プレイリスト一覧 ---------- */
+async function loadPlaylists() {
+  $("#pl-list").innerHTML = `<li class="muted" style="color:var(--muted)">読み込み中…</li>`;
+  try {
+    state.playlists = await api("/api/playlists");
+  } catch (e) {
+    $("#pl-list").innerHTML = "";
+    showNotice(e.message);
+    return;
+  }
+  $("#pl-list").innerHTML = state.playlists.map((p, i) => {
+    const meta = p.readable
+      ? `${p.total ?? "?"}曲 / ${esc(p.owner)}`
+      : `読み込み不可 / ${esc(p.owner)}`;
+    const cover = p.image ? `<img class="cover" src="${esc(p.image)}" alt="" loading="lazy">` : `<span class="cover"></span>`;
+    const title = p.readable ? "" : ` title="自分が作成していないため、Spotifyの仕様で曲を取得できません"`;
+    return `<li><button class="pl" data-i="${i}"${p.readable ? "" : " disabled"}${title}>${cover}<span><span class="name">${esc(p.name)}</span><span class="meta">${meta}</span></span></button></li>`;
+  }).join("");
+}
+
+$("#pl-list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest(".pl");
+  if (!btn || btn.disabled) return;
+  const p = state.playlists[Number(btn.dataset.i)];
+  document.querySelectorAll(".pl").forEach((b) => b.removeAttribute("aria-current"));
+  btn.setAttribute("aria-current", "true");
+  showNotice("");
+  state.runId++;
+  $("#empty").hidden = false;
+  $("#empty").innerHTML = `<strong>曲を読み込んでいます…</strong>${esc(p.name)}`;
+  $("#loaded").hidden = true;
+  $("#actionbar").hidden = true;
+  try {
+    const r = await api(`/api/playlists/${encodeURIComponent(p.id)}/tracks`);
+    if (r.skipped) showNotice(`曲以外の項目(ポッドキャストなど)${r.skipped}件は対象外にしました`, true);
+    setTracks(p.name, r.tracks);
+  } catch (e) {
+    $("#empty").innerHTML = `<strong>読み込めませんでした</strong>${esc(e.message)}`;
+  }
+});
+
+/* ---------- 貼り付け・CSV取り込み ---------- */
+function parseCSV(text) {
+  const rows = [];
+  let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
+    else if (c !== "\r") cur += c;
+  }
+  if (cur.length || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+
+function parseImport(text) {
+  const t = text.trim();
+  if (!t) return [];
+  const first = t.split(/\r?\n/)[0];
+  if (first.includes(",") && /track name|曲名|title/i.test(first)) {
+    const rows = parseCSV(t);
+    const head = rows[0].map((h) => h.trim());
+    const ti = head.findIndex((h) => /^(track name|曲名|title|name)$/i.test(h));
+    const ai = head.findIndex((h) => /artist/i.test(h));
+    const di = head.findIndex((h) => /duration/i.test(h));
+    if (ti < 0) return [];
+    return rows.slice(1).filter((r) => r[ti]).map((r) => ({
+      title: r[ti].trim(),
+      artists: ai >= 0 ? r[ai].split(/[;,]/).map((s) => s.trim()).filter(Boolean) : [],
+      album: "",
+      duration: di >= 0 ? Math.round((Number(r[di]) || 0) / 1000) : 0,
+    }));
+  }
+  return t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+    const k = line.lastIndexOf(" - ");
+    const title = k > 0 ? line.slice(0, k).trim() : line;
+    const artist = k > 0 ? line.slice(k + 3).trim() : "";
+    return { title, artists: artist ? [artist] : [], album: "", duration: 0 };
+  });
+}
+
+$("#import-btn").onclick = () => {
+  const tracks = parseImport($("#paste").value);
+  if (!tracks.length) { showNotice("取り込める曲がありません。形式を確認してください"); return; }
+  showNotice("");
+  setTracks("取り込んだ曲", tracks);
+};
+$("#csv").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const tracks = parseImport(await f.text());
+  if (!tracks.length) { showNotice("CSVから曲を読み取れませんでした。Track Name 列が必要です"); return; }
+  showNotice("");
+  setTracks(f.name.replace(/\.csv$/i, ""), tracks);
+};
+
+/* ---------- 照合 ---------- */
+function setTracks(name, tracks) {
+  state.runId++;
+  state.source = name;
+  state.tracks = tracks.map((t) => ({ ...t, m: { state: "pending", candidates: [], chosen: -1, include: false } }));
+  $("#empty").hidden = true;
+  $("#loaded").hidden = false;
+  $("#actionbar").hidden = false;
+  $("#rv-title").textContent = name;
+  $("#pl-name").value = name;
+  $("#result").innerHTML = "";
+  $("#only-review").checked = false;
+  $("#rows").classList.remove("only-review");
+  $("#rows").innerHTML = state.tracks.map(rowHTML).join("");
+  updateSummary();
+  if (!state.status.ytmusic) {
+    showNotice(`${state.status.ytmusic_file} がないため照合できません。README の手順で作成してから再読み込みしてください`);
+    return;
+  }
+  runMatching(state.tracks.map((_, i) => i));
+}
+
+function rowClass(t) {
+  const m = t.m;
+  if (m.state === "pending") return "pending";
+  if (m.state === "error") return "error";
+  return m.status + (m.manual ? " manual" : "");
+}
+
+function badgeText(t) {
+  const m = t.m;
+  if (m.state === "pending") return "照合中";
+  if (m.state === "error") return "エラー";
+  if (m.manual) return "手動選択";
+  return { ok: "一致", check: "要確認", none: "見つからない" }[m.status];
+}
+
+function rowHTML(t, i) {
+  const m = t.m;
+  let dst;
+  if (m.state === "pending") dst = `<div class="muted">YouTube Musicで検索中…</div>`;
+  else if (m.state === "error") dst = `<div class="err-text">${esc(m.error)}</div>`;
+  else if (!m.candidates.length) dst = `<div class="muted">候補がありません</div>`;
+  else {
+    dst = `<select data-act="pick" data-i="${i}" aria-label="候補を選ぶ">` +
+      m.candidates.map((c, k) =>
+        `<option value="${k}"${k === m.chosen ? " selected" : ""}>${esc(c.title)} / ${esc(c.artists)} (${fmt(c.duration)}) ${Math.round(c.score * 100)}%</option>`
+      ).join("") +
+      `<option value="-1"${m.chosen < 0 ? " selected" : ""}>転送しない</option></select>`;
+  }
+  const can = m.state === "done" && m.chosen >= 0;
+  return `<div class="row ${rowClass(t)}" id="row-${i}">
+    <input type="checkbox" data-act="inc" data-i="${i}" aria-label="転送する"${m.include && can ? " checked" : ""}${can ? "" : " disabled"}>
+    <div class="src"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artists.join(", "))}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
+    <div class="dst">${dst}</div>
+    <span class="badge">${badgeText(t)}</span>
+  </div>`;
+}
+
+function renderRow(i) {
+  const el = document.getElementById("row-" + i);
+  if (el) el.outerHTML = rowHTML(state.tracks[i], i);
+}
+
+$("#rows").addEventListener("change", (ev) => {
+  const el = ev.target;
+  const i = Number(el.dataset.i);
+  const t = state.tracks[i];
+  if (!t) return;
+  if (el.dataset.act === "inc") {
+    t.m.include = el.checked;
+  } else if (el.dataset.act === "pick") {
+    t.m.chosen = Number(el.value);
+    t.m.include = t.m.chosen >= 0;
+    t.m.manual = true;
+    renderRow(i);
+  }
+  updateSummary();
+});
+
+async function matchOne(i, run) {
+  const t = state.tracks[i];
+  t.m = { state: "pending", candidates: [], chosen: -1, include: false };
+  renderRow(i);
+  try {
+    const r = await api("/api/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: t.title, artists: t.artists, duration: t.duration }),
+    });
+    if (run !== state.runId) return;
+    const has = r.candidates.length > 0;
+    t.m = { state: "done", status: r.status, candidates: r.candidates, chosen: has ? 0 : -1, include: has && r.status !== "none", manual: false };
+  } catch (e) {
+    if (run !== state.runId) return;
+    t.m = { state: "error", error: e.message, candidates: [], chosen: -1, include: false };
+  }
+  renderRow(i);
+}
+
+async function runMatching(indices) {
+  const run = state.runId;
+  const queue = [...indices];
+  const total = queue.length;
+  let done = 0;
+  state.matching = true;
+  $("#bar").classList.remove("done");
+  setProgress(0, total);
+  const worker = async () => {
+    while (queue.length && run === state.runId) {
+      await matchOne(queue.shift(), run);
+      done++;
+      setProgress(done, total);
+      updateSummary();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (run === state.runId) {
+    state.matching = false;
+    $("#bar").classList.add("done");
+    updateSummary();
+  }
+}
+
+function setProgress(done, total) {
+  $("#bar i").style.width = total ? `${(done / total) * 100}%` : "0";
+}
+
+function updateSummary() {
+  const tr = state.tracks;
+  const c = { ok: 0, check: 0, none: 0, error: 0, pending: 0 };
+  tr.forEach((t) => {
+    if (t.m.state === "pending") c.pending++;
+    else if (t.m.state === "error") c.error++;
+    else c[t.m.status]++;
+  });
+  const parts = [`${tr.length}曲`];
+  if (c.pending) parts.push(`照合待ち ${c.pending}`);
+  parts.push(`一致 ${c.ok}`, `要確認 ${c.check}`, `見つからない ${c.none}`);
+  if (c.error) parts.push(`エラー ${c.error}`);
+  $("#summary").textContent = parts.join(" / ");
+  $("#retry-btn").hidden = !(c.error && !state.matching);
+  const n = selectedIds().length;
+  const btn = $("#create-btn");
+  btn.textContent = `YouTube Musicに作成(${n}曲)`;
+  btn.disabled = n === 0 || state.matching;
+}
+
+$("#only-review").onchange = (ev) => $("#rows").classList.toggle("only-review", ev.target.checked);
+$("#retry-btn").onclick = () => {
+  const idx = state.tracks.map((t, i) => (t.m.state === "error" ? i : -1)).filter((i) => i >= 0);
+  if (idx.length) runMatching(idx);
+};
+
+/* ---------- 作成 ---------- */
+function selectedIds() {
+  return state.tracks
+    .filter((t) => t.m.state === "done" && t.m.include && t.m.chosen >= 0)
+    .map((t) => t.m.candidates[t.m.chosen].video_id);
+}
+
+$("#create-btn").onclick = async () => {
+  const ids = selectedIds();
+  if (!ids.length) return;
+  const btn = $("#create-btn");
+  btn.disabled = true;
+  btn.textContent = "作成中…";
+  $("#result").textContent = "";
+  try {
+    const r = await api("/api/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: $("#pl-name").value,
+        description: `Spotifyの「${state.source}」から転送`,
+        privacy: $("#privacy").value,
+        video_ids: ids,
+      }),
+    });
+    let html = `${r.added}曲を追加しました。<a href="${esc(r.url)}" target="_blank" rel="noopener">YouTube Musicで開く</a>`;
+    if (r.failed.length) html += ` <span class="fail">追加できなかった曲が${r.failed.length}件あります。</span>`;
+    $("#result").innerHTML = html;
+  } catch (e) {
+    $("#result").innerHTML = `<span class="fail">${esc(e.message)}</span>`;
+  }
+  updateSummary();
+};
+
+/* ---------- 起動 ---------- */
+(async function init() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("auth_error")) {
+    showNotice(params.get("auth_error"));
+    history.replaceState(null, "", "/");
+  }
+  try {
+    state.status = await api("/api/status");
+  } catch (e) {
+    showNotice("サーバーに接続できません: " + e.message);
+    return;
+  }
+  renderConn();
+  if (state.status.spotify) await loadPlaylists();
+  else $("#pl-list").innerHTML = `<li style="color:var(--muted);font-size:13.5px">Spotifyに接続するとプレイリストが表示されます</li>`;
+})();
+</script>
+</body>
+</html>
